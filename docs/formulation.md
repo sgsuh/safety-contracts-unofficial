@@ -1,0 +1,199 @@
+# Formulation
+
+This document fixes the equations and parameters used by this reimplementation. Labels show where
+each item comes from:
+
+- **[paper]**: stated in the paper.
+- **[corrected]**: the paper's text contains an apparent error, fixed here.
+- **[figure]**: read off a figure, approximate.
+- **[ours]**: not specified in the paper; our choice, provisional until the experiments run.
+
+## 1. Notation
+
+| Symbol | Meaning |
+|---|---|
+| `i = 0`, `i = 1..N` | ego vehicle, traffic vehicles (`N = 2`: rear and front) |
+| `k = 0..T` | time step, `t = k h` |
+| `x = (p_x, p_y, θ, v)` | position of the vehicle center, heading, speed |
+| `u = (δ, a)` | steering angle, acceleration |
+| `w = (w_δ, w_a)` | disturbance of one traffic vehicle |
+| `ℓ`, `L_w` | wheelbase, road length (the paper uses `L` for both) |
+| `W` | lane width |
+| `C_k` | contract at step `k`, a set of half-spaces `aᵀx⁰ ≤ b` |
+
+Road frame [paper, Table 1]: `x` along the road, `y = 0` on the centerline, right lane at
+`-W ≤ y ≤ 0`. The figures use a different frame, `y_figure = y + W`.
+
+## 2. Vehicle models
+
+**All vehicles** [paper]: `ṗ_x = v cos θ`, `ṗ_y = v sin θ`, `θ̇ = (v/ℓ) tan δ`, `v̇ = a`.
+
+**Traffic input** [paper]: `δ = δ_pp + w_δ`, `a = a_idm + w_a`, with `w ~ N(0, diag(σ_δ, σ_a))`.
+The values `σ` are variances. `w` is one sample per time step, interpolated linearly [ours].
+
+**IDM** (standard form; the paper only cites it), with bumper gap `s` and closing speed `Δv`:
+
+```
+a_idm = a [1 - (v/v_ref)^4 - (s*/s)²],   s* = s0 + v t_h + v Δv / (2 sqrt(a b))
+```
+
+- `s` reaches zero in a collision, so `s` is replaced by a smooth lower bound [ours].
+- A leader counts only within the perception range and when it overlaps laterally. This switch is
+  smoothed to keep the model C¹ [ours].
+
+**Pure pursuit** [ours, variant]: `δ_pp = atan(2 ℓ sin η / s_look)` with
+`η = atan2(y_target - p_y, s_look) - θ`, which stays smooth for any lateral offset.
+
+## 3. Falsification
+
+Find the most likely disturbance that leads to a collision while the ego respects the contract:
+
+```
+minimize    J = Σ_{k=0..T} w_kᵀ Σ⁻¹ w_k                       over x, u, w
+subject to  x_{k+1} - x_k = h/6 (f_k + 4 f_mid + f_{k+1})
+            x_k ∈ X, u_k ∈ U, x_0 ∈ X_0
+            a_jᵀ x⁰_k ≤ b_j   for all half-spaces in C_k
+            collision(x⁰_kc, x^i_kc) ≤ 1                      (section 5)
+```
+
+- Midpoint [corrected]: `f_mid` is evaluated at `(x_k + x_{k+1})/2 + h/8 (f_k - f_{k+1})`. The paper
+  prints `u` instead of `x` and a plus sign.
+- `J` is minimized [corrected]; the paper writes `arg max J`.
+- `h` is fixed [ours]. The paper optimizes `h`, but contracts are indexed by `k`, so a varying `h`
+  would make the same `C_k` refer to different times.
+- Because `h` is fixed, the collision step `kc` is taken from a coarse grid and the most likely
+  solution is kept [ours]. The paper constrains only the final step.
+- One problem is solved per traffic vehicle [paper: pairwise collisions, solved sequentially].
+
+## 4. Likelihood threshold
+
+The chance constraint is `p(w̄) ≥ α T`, hence `log p(w̄) ≥ log α + log T` [corrected; the paper
+prints a minus sign]. It is checked after the optimization [paper].
+
+The paper does not give `α`. Fig. 4 shows a threshold of about -305 for a log-likelihood
+"normalized on |Σ|". We read this as dropping the `|Σ|` term [ours]:
+
+```
+log p_norm = -(T + 1) n_w/2 · log 2π - J/2,   n_w = 4
+```
+
+With `T = 60` the maximum is -224.2, which matches the first iterations in Fig. 4, and the
+threshold corresponds to `J ≤ 161.5`. This reading is not certain: some curves in Fig. 4 rise above
+-224, which it cannot explain.
+
+## 5. Collision condition [corrected]
+
+Vehicles are replaced by inscribed ellipses with half axes `A = diag(length/2, width/2)`:
+
+```
+C_i = R(θ_i) A,  z̃ = C_0⁻¹ (p¹ - p⁰),  M = C_0⁻¹ C_1,  M = P Q (polar decomposition, Q rotation)
+
+z̃ᵀ (M + Q)⁻ᵀ (M + Q)⁻¹ z̃ ≤ 1
+```
+
+Changes to Lemma 1 of the paper: `R_1` (undefined there) is `Q`; `C_1` is transformed by `C_0⁻¹`;
+the two inverse factors are swapped; half lengths replace full lengths.
+
+*Why it is sound.* In the scaled frame the ellipses are the unit disc and `M·disc = P·disc`. They
+overlap iff `dᵀz̃ ≤ |d| + |P d|` for all `d`. The condition above describes the ellipse
+`(P + I)·disc`, whose support function `|(P + I) d|` is at most `|d| + |P d|`. So the condition
+implies that the ellipses overlap, and therefore the vehicles. The converse does not hold: a few
+grazing collisions are missed. This is the direction falsification needs, and the opposite of the
+implication printed in the paper. `tests/test_collision.py` checks it numerically.
+
+## 6. Reachability and contract update
+
+For `k = 0`, `F_0 = X_0 ∩ C'_0`. For `k ≥ 1`, with `C'` the previous contract:
+
+```
+F_k      = Reach(h, F_safe,k-1) ∩ C'_k
+O_k^i    = B'(x_k^i, rules) ⊕ (-B_ego)          obstacle for the ego center
+C_k      = C'_k ∩ {one half-space per vehicle i whose O_k^i meets F_k}
+F_safe,k = F_k ∩ C_k
+```
+
+- `B_ego` covers the ego footprint for all headings in `F_k` [ours]. The paper writes `B(F_k)`.
+- Half-spaces are chosen among the facets of `O_k^i`, keeping the side away from the obstacle, so
+  that the area of `F_safe,k` projected on `(p_x, p_y)` is largest [ours; the paper maximizes
+  volume]. `a` therefore has no heading or speed component.
+- The last counterexample, which falls below the threshold, still updates the contract
+  [paper, repeat-until loop].
+
+Sets are **constrained zonotopes** `{c + G ξ : |ξ|∞ ≤ 1, A ξ = b}` [ours]. The paper uses zonotopes
+(CORA) and polytopes (MPT). Plain zonotopes are not closed under intersection with half-spaces,
+while constrained zonotopes are, exactly. Dynamics are linearized at each step and the remainder is
+over-approximated by a box.
+
+## 7. Rules of the road
+
+| # | Rule | Use |
+|---|---|---|
+| 1 | Keep right: `0 ≤ p_x ≤ L_w`, `-W ≤ p_y ≤ 0` | initial contract, strict only |
+| 2 | Gap to the car ahead `≥ ε_x^safe v⁰` | extends the obstacle backwards |
+| 3 | Gap to the car behind `≥ ε_x^safe v⁰` | extends the obstacle forwards, strict only |
+| 4 | Stay in the right lane along solid lines | initial contract; no solid lines in the scenario |
+| 5 | Overtake left only when safe | not planned for the first version |
+| 6 | When overtaken: keep right, `a ≤ 0` | not planned for the first version |
+| 7 | Lateral gap to oncoming traffic | inactive, no oncoming traffic in the scenario |
+| 8 | `abs(v⁰ - v̄) ≤ ε_v`, `v⁰ ≤ ε_v^legal` | initial contract, with constant `v̄` [ours] |
+
+"Relaxed" disables rules 1 and 3 [paper]. Rules 2 and 3 depend on the ego speed; the upper bound of
+`v⁰` over `F_k` is used so that the obstacle does not depend on the state [ours]. Rules 5 and 6 are
+conditional, non-convex and, for rule 6, constrain inputs; the paper does not explain how they become
+an inflated footprint.
+
+## 8. Parameters
+
+### Traffic behavior [paper, Table 2]
+
+| Parameter | Normal | Aggressive |
+|---|---|---|
+| `v_ref` (m/s) | 10 | **15** [ours; paper: 1.5] |
+| `a`, `b` (m/s²) | 1, 3 | 4, 6 |
+| `s0` (m), `t_h` (s) | 1, 0.1 | 0.5, 0.05 |
+| `s_look` (m) | 15 | 10 |
+| perception range (m) | 100 | 100 |
+| `σ_δ` (rad²), `σ_a` (m²/s⁴) | 0.1, 0.1 | 5, 2.5 |
+
+The printed aggressive `v_ref` of 1.5 m/s is not usable at highway speed: at 10 m/s the IDM free-road
+term alone gives about -7900 m/s². Reading it as a typo for 15 or as a factor of 1.5 on the normal
+value both give 15 m/s. It stays configurable.
+
+### Scenario and vehicle
+
+| Parameter | Value | Source |
+|---|---|---|
+| `W` | 3.5 m | [figure] |
+| `L_w` | 80 m | [figure], plotted range |
+| Ego initial position | `p_x ∈ [22.5, 28.5]`, `p_y ∈ [-2.3, -1.3]` | [figure] |
+| Ego goal position | `p_x ∈ [72.5, 76.5]`, `p_y ∈ [-2.3, -1.5]` | [figure] |
+| Traffic initial position | `p_x = 6.5` and `43`, `p_y = -1.5` | [figure] |
+| Initial headings | 0 | [ours] |
+| Initial speeds | ego `[9, 11]`, traffic 10 m/s | [ours] |
+| `T`, `h` | 60, 0.08 s (4.8 s) | [ours], from Figs. 3 and 4 |
+| Length, width, wheelbase | 4.5, 1.8, 2.7 m | [ours], typical passenger car |
+| Margin to the road edge | 0.1 m | [ours]; centers stay 1 m from the edge in Fig. 3 |
+| Ego input limits | `abs(δ) ≤ 0.15` rad, `-6 ≤ a ≤ 3` m/s² | [ours] |
+| Traffic steering limit | `abs(δ) ≤ 0.6` rad, disturbance included | [ours]; keeps `tan δ` regular |
+| State limits | `abs(θ) ≤ 0.5` rad, `0 ≤ v ≤ 20` m/s | [ours] |
+| `ε_x^safe` | 0.5 s | [ours], rough fit to the rear gap in Fig. 3(c) |
+| `ε_y^safe` | 0.5 m | [ours], inactive |
+| `v̄`, `ε_v`, `ε_v^legal` | 10, 5, 15 m/s | [ours] |
+
+The initial speeds are plausible rather than known: an ego at about 10 m/s covers the distance from
+the initial to the goal set in 4.8 s.
+
+## 9. Tools
+
+| Paper | Here | Checked in `tests/test_toolchain.py` |
+|---|---|---|
+| Drake, SNOPT | CasADi, IPOPT | collision-seeking collocation with 60 steps and two cars, re-simulated |
+| CORA (zonotopes) | own constrained zonotopes, SciPy (HiGHS) | exact intersection; support function at full-horizon size |
+| MPT (polytopes) | Shapely, in the `(p_x, p_y)` plane | used as the exact reference |
+
+## 10. What can be reproduced
+
+With this many unspecified values, the counterexample counts of the paper (14 relaxed, 5 strict, for
+normal driving) are not expected to match. The targets are the trends: contracts shrink over the
+iterations; the likelihood falls for normal driving but stays high for aggressive driving, where the
+contract becomes empty; strict rules give smaller contracts.
