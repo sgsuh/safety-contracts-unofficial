@@ -214,7 +214,86 @@ safe set.
   laterally. Table 1 measures between centers and applies within one lane width.
 - The gaps depend on the ego speed. The largest speed in `F_k` is used, which is conservative.
 - Rules 5 and 6 are conditional and non-convex, and rule 6 constrains inputs. The paper does not
-  explain how they become an extended footprint.
+  explain how they become an extended footprint. See the draft below.
+
+### Overtaking rules 5 and 6: draft, not implemented
+
+These rules are left out on purpose. The draft below shows how they could be added, and a first check
+suggests that they would not lead to overtaking in this scenario, only to larger gaps.
+
+Table 1 of the paper, with `Δx = p_x⁰ - p_x^i` and lane width `W`:
+
+```
+5: p_y⁰ - p_y^i > W,  v⁰ > v^i          if v^i > 0, abs(Δx) ≤ ε_x^ov,
+                                         and no car j with abs(p_x^j - p_x^i) ≤ ε_x^so, p_y⁰ - p_y^j ≤ W
+6: a⁰ ≤ 0,  p_y^i - p_y⁰ ≥ W,  p_y⁰ ≤ 0  if v^i > 0, abs(Δx) ≤ ε_x^ov, p_y^i - p_y⁰ ≤ 1.5 W
+```
+
+**Problems of the printed form**
+
+- Rule 5 says what to do when overtaking is safe, but not what follows when it is not.
+- The condition of rule 6 has no lower bound on `p_y^i - p_y⁰`. A car in the same lane triggers it, and
+  `p_y^i - p_y⁰ ≥ W` is then impossible without changing lanes. Rules 5 and 6 also contradict each
+  other for the same car.
+- Rule 6 limits the input `a⁰`, but contracts only limit states.
+- In the strict rule set, rule 1 keeps the ego in the right lane, so it can never overtake.
+
+**Which rule applies** [ours]. The counterexample fixes the traffic states, so conditions on the traffic
+alone can be evaluated before the contract is updated. Rule 5 applies to cars with `p_y^i ≤ 0` (right
+lane), rule 6 to cars with `p_y^i > 0` (left lane). Each car then has exactly one of them.
+
+**Rule 5 as an obstacle** [ours]. Next to a car in the right lane, the ego may only be a lane width to its
+left. The forbidden ego centers are a box that reaches beyond the right road edge:
+
+```
+B_5 = { abs(Δx) ≤ ε_x^ov,  p_y⁰ ≤ p_y^i + W }
+```
+
+If another car `j` in the left lane has `abs(p_x^j - p_x^i) ≤ ε_x^so`, overtaking is not safe and the box
+covers the full road width.
+
+**Rule 6 as an obstacle** [ours]. Next to a car in the left lane, the ego has to be in the right lane, a lane
+width to its right:
+
+```
+B_6 = { abs(Δx) ≤ ε_x^ov,  p_y⁰ ≥ min(p_y^i - W, 0) }
+```
+
+**Contract update.** The obstacle becomes `conv(O_k^i ∪ B)`, with `O_k^i` from section 6 including the
+gaps of rules 2 and 3. The existing choice of one facet then has a meaning:
+
+| Facet | Meaning | Extra constraint |
+|---|---|---|
+| rear or front | stay behind or ahead | none |
+| left (rule 5) | overtake | `v⁰ ≥ v^i` |
+| right (rule 6) | let the car overtake | `a⁰ ≤ 0` if the car is faster than the slowest ego in `F_k` |
+
+`v⁰ ≥ v^i` is a half-space on the ego state and fits the present contract. The limit on `a⁰` does not. The
+contract would get an upper acceleration limit for every time step, which the falsification, the
+reachable sets and the planner of the driving experiment all have to respect.
+
+**Parameters.** The paper gives neither `ε_x^ov` nor `ε_x^so`. Provisional values are 10 m and 20 m (2 s at
+10 m/s). At the start, the distance between centers is at least 14.5 m to the front car and 16 m to
+the rear car. A larger `ε_x^ov` would exclude initial ego states.
+
+**Expected effect.** As a first check, the stored counterexamples of `docs/results.md` were replayed with
+these obstacles, without the extra constraints, the test for a blocking car `j` and new
+counterexamples. For relaxed rules, only the first 17 were used. The table shows the area of the
+final safe set.
+
+| Case | Without rules 5, 6 | `ε_x^ov` = 10 m | `ε_x^ov` = 14 m |
+|---|---|---|---|
+| relaxed, normal | 81.5 m² | 54.6 m² | 25.8 m² |
+| relaxed, aggressive | 51.0 m² | 23.1 m² | empty |
+| strict, normal | 6.6 m² | 6.4 m² | 1.1 m² |
+| strict, aggressive | empty | empty | empty |
+
+The facet for overtaking was never chosen, and the one for being overtaken at most twice per run.
+A lane width beside a car in the right lane leaves a strip of 0.75 m, which had less area than the
+space behind or ahead in all cases. In this scenario, rules 5 and 6 would therefore mostly act as a larger gap to both
+cars, which also brings back rule 3 in the relaxed set. A visible overtaking maneuver would need a
+different scenario, with a longer horizon and a slower front car, and a choice of facets that does not only
+look at the area of a single time step.
 
 ## 8. Parameters
 

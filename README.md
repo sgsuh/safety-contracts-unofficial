@@ -32,7 +32,8 @@ and every parameter that the paper does not specify.
   in the paper. The printed reference speed for aggressive driving (1.5 m/s) is replaced by 15 m/s.
 - **Likelihood**: summed over all time steps, with the threshold read off Fig. 4. The paper probably
   sums over fewer steps when a collision happens earlier, but does not say so.
-- **Rules of the road**: the overtaking rules 5 and 6 are not implemented. Rules 4 and 7 have no
+- **Rules of the road**: the overtaking rules 5 and 6 are left out on purpose, with a draft and
+  the reasons in the formulation. Rules 4 and 7 have no
   effect in this scenario.
 
 Details are in [docs/formulation.md](docs/formulation.md).
