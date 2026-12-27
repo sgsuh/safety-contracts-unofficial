@@ -6,8 +6,10 @@ counterexample does not prove safety. See docs/formulation.md, section 3.
 """
 
 from collections.abc import Sequence
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import Executor, ProcessPoolExecutor
 from dataclasses import dataclass
+from functools import lru_cache
+from multiprocessing import get_context
 
 import casadi as ca
 import numpy as np
@@ -29,6 +31,10 @@ from safety_contracts.simulation import (
 COLLISION_BOUND = 0.98
 # Weight that makes the ego inputs unique; negligible compared to the disturbance cost.
 INPUT_WEIGHT = 1e-4
+# Contract rows per time step are allocated in blocks of this size.
+ROW_BLOCK = 8
+# Candidate time steps of the collision.
+COLLISION_STEPS = (15, 30, 45, 60)
 # Initial guesses: ego maneuver and fraction of the distance covered.
 GUESSES = tuple((m, r) for m in ("keep", "swerve", "change") for r in (0.5, 1.0))
 
@@ -124,16 +130,25 @@ def verify(counterexample: Counterexample, scenario: Scenario, tolerance=0.05) -
     return bool(error < tolerance and overlap)
 
 
-def solve_collision(
-    scenario: Scenario,
-    contract: Contract,
-    vehicle: int,
-    collision_step: int,
-    guess: tuple[str, float] = GUESSES[0],
-    max_iter: int = 500,
-) -> Attempt:
-    """Find a locally most likely collision with one vehicle at one time step."""
-    n, h = collision_step, scenario.dt
+@dataclass(frozen=True)
+class _Problem:
+    """Nonlinear program whose contract is a parameter, so that it can be reused."""
+
+    opti: ca.Opti
+    x: ca.MX
+    u: ca.MX
+    w: ca.MX
+    normals: list[ca.MX]  # one (rows, 4) parameter per time step
+    offsets: list[ca.MX]
+
+
+@lru_cache(maxsize=32)
+def _build_problem(scenario: Scenario, vehicle: int, n: int, rows: int, max_iter: int) -> _Problem:
+    """Set up the program for a collision at step n with up to `rows` half-spaces per step.
+
+    Generating the derivatives takes longer than many solves, hence the cache.
+    """
+    h = scenario.dt
     f = joint_dynamics(scenario)
     nx, nw = f.size1_in(0), f.size1_in(2)
     x_sym = ca.SX.sym("x", nx)
@@ -178,22 +193,47 @@ def solve_collision(
     limit = scenario.traffic_steer_limit
     opti.subject_to(opti.bounded(-limit, ca.vec(steering), limit))
 
+    normals = [opti.parameter(rows, NX) for _ in range(n + 1)]
+    offsets = [opti.parameter(rows) for _ in range(n + 1)]
     for k in range(n + 1):
-        if len(contract.offsets[k]):
-            opti.subject_to(contract.normals[k] @ x[:NX, k] <= contract.offsets[k])
+        opti.subject_to(normals[k] @ x[:NX, k] <= offsets[k])
 
     overlap = _overlap_function(scenario)(x[:NX, n], x[NX * vehicle : NX * (vehicle + 1), n])
     opti.subject_to(overlap <= COLLISION_BOUND)
 
     opti.minimize(ca.sumsqr(w_unit) + INPUT_WEIGHT * ca.sumsqr(u))
-    x_guess, u_guess = _initial_guess(scenario, vehicle, n, *guess)
-    opti.set_initial(x, x_guess)
-    opti.set_initial(u, u_guess)
     opti.solver(
         "ipopt",
         {"expand": True, "print_time": False},
         {"print_level": 0, "sb": "yes", "max_iter": max_iter},
     )
+    return _Problem(opti, x, u, w, normals, offsets)
+
+
+def solve_collision(
+    scenario: Scenario,
+    contract: Contract,
+    vehicle: int,
+    collision_step: int,
+    guess: tuple[str, float] = GUESSES[0],
+    max_iter: int = 500,
+) -> Attempt:
+    """Find a locally most likely collision with one vehicle at one time step."""
+    n = collision_step
+    # Pad the contract with rows 0 <= 1. Rounding up the row count limits rebuilds.
+    most = max(len(b) for b in contract.offsets[: n + 1])
+    rows = ROW_BLOCK * max(1, -(-most // ROW_BLOCK))
+    problem = _build_problem(scenario, vehicle, n, rows, max_iter)
+    opti, x, u, w = problem.opti, problem.x, problem.u, problem.w
+    for k in range(n + 1):
+        missing = rows - len(contract.offsets[k])
+        opti.set_value(problem.normals[k], np.pad(contract.normals[k], ((0, missing), (0, 0))))
+        opti.set_value(
+            problem.offsets[k], np.pad(contract.offsets[k], (0, missing), constant_values=1.0)
+        )
+    x_guess, u_guess = _initial_guess(scenario, vehicle, n, *guess)
+    opti.set_initial(x, x_guess)
+    opti.set_initial(u, u_guess)
     try:
         solution = opti.solve()
     except RuntimeError:
@@ -218,21 +258,30 @@ def solve_collision(
     return Attempt(vehicle, n, guess, status, result)
 
 
+def make_pool(workers: int = 16) -> ProcessPoolExecutor:
+    """Worker processes for `find_counterexample`; forking a threaded process could deadlock."""
+    return ProcessPoolExecutor(workers, mp_context=get_context("forkserver"))
+
+
 def find_counterexample(
     scenario: Scenario,
     contract: Contract,
-    collision_steps: Sequence[int] = (15, 30, 45, 60),
-    workers: int = 16,
+    collision_steps: Sequence[int] = COLLISION_STEPS,
+    pool: Executor | None = None,
 ) -> tuple[Counterexample | None, list[Attempt]]:
-    """Return the most likely counterexample found, and the outcome of every attempt."""
-    tasks = [
-        (i, k, guess)
+    """Return the most likely counterexample found, and the outcome of every attempt.
+
+    A process pool can be passed in to avoid starting a new one for every call.
+    """
+    if pool is None:
+        with make_pool() as new_pool:
+            return find_counterexample(scenario, contract, collision_steps, new_pool)
+    futures = [
+        pool.submit(solve_collision, scenario, contract, i, k, guess)
         for i in range(1, scenario.n_traffic + 1)
         for k in collision_steps
         for guess in GUESSES
     ]
-    with ProcessPoolExecutor(max_workers=min(workers, len(tasks))) as pool:
-        futures = [pool.submit(solve_collision, scenario, contract, *task) for task in tasks]
-        attempts = [future.result() for future in futures]
+    attempts = [future.result() for future in futures]
     found = [a.counterexample for a in attempts if a.counterexample is not None]
     return min(found, key=lambda c: c.cost, default=None), attempts

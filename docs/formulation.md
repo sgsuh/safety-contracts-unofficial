@@ -157,6 +157,18 @@ sets with an inscribed radius below 1e-7, which are treated as empty.
 
 The sets hold at the time steps, not in between. At 10 m/s the ego moves 0.8 m per step.
 
+### Synthesis loop
+
+`synthesis.py` alternates falsification and contract updates, as in Algorithm 1. It stops when
+
+- the most likely counterexample is below the likelihood threshold, after a final update [paper],
+- no counterexample is found [ours; this does not prove safety, as the search is local],
+- the contract leaves no ego behavior, which the paper calls inconclusive, or
+- an iteration limit is reached [ours].
+
+The synthesis succeeds only in the first two cases, and only if the goal set intersects the final
+safe set.
+
 ## 7. Rules of the road
 
 | # | Rule | Implementation |
