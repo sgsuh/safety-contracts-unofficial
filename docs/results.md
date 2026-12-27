@@ -31,7 +31,8 @@ The red crosses mark empty contracts, the dotted line is the threshold.
 
 - **Strict rules, normal driving do not give a usable contract.** The goal is still reachable after
   the first update. The second counterexample is already below the threshold, but Algorithm 1 also
-  updates the contract with it, and this last update removes the goal.
+  updates the contract with it, and this last update removes the goal
+  ([see below](#skipping-the-final-update)).
 - **The likelihood falls for aggressive driving as well**, to -270 (relaxed) and -276 (strict), while
   it stays near or above -224 in the paper. With the normalization used here, -224.2 is the largest
   possible value, so the paper must normalize differently, at least for aggressive driving. The
@@ -62,6 +63,27 @@ The strict cases depend strongly on this value. With 0.25 s, strict rules and no
 after 4 counterexamples, close to the 5 of the paper. This is not evidence that the authors used
 0.25 s. Relaxed rules with aggressive driving were not run for other gaps.
 
+## Skipping the final update
+
+The synthesis stops once the most likely counterexample is below the threshold. The contract at that
+point already meets the goal of the synthesis, yet Algorithm 1 tightens it once more. The option
+`--skip-final-update` leaves this out. The default follows the paper.
+
+| Case | With final update (paper) | Without |
+|---|---|---|
+| strict, normal, 0.5 s | 6.6 m², goal not reachable | 18.3 m², **goal reachable** |
+| strict, normal, 0.25 s | 17.0 m², goal reachable | 23.1 m², goal reachable |
+| relaxed, normal, 0.5 s | 81.5 m², goal reachable | 82.2 m², goal reachable |
+| strict, aggressive, 0.25 s | empty | 0.1 m², goal not reachable |
+
+The areas are those of the safe set at the last time step. The other two cases with aggressive
+driving become empty before the threshold is reached, so the option does not affect them.
+
+The price is that the contract still allows the last collision found. For strict rules and normal
+driving, that collision has J = 207, against a threshold of 161.5. A search over 12 collision times
+instead of 4 found no more likely one. How acceptable this is depends on the threshold, which is
+itself uncertain.
+
 ## Limits
 
 - Falsification is a local search over 4 collision times and 6 initial guesses. A missed collision is
@@ -82,5 +104,6 @@ docker compose run --rm dev python scripts/run_synthesis.py relaxed aggressive -
 docker compose run --rm dev python scripts/plot_results.py    # docs/images/
 ```
 
+For the contracts without the final update, add `--skip-final-update --output outputs/no_final_update`.
 For another time gap, add `--time-gap 0.25 --output outputs/gap_0.25`. A run uses 8 worker processes
 with about 1 GB of memory each (`--workers`).

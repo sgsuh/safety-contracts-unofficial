@@ -19,6 +19,11 @@ def main():
     parser.add_argument("driver", choices=DRIVERS)
     parser.add_argument("--max-iterations", type=int, default=30)
     parser.add_argument("--time-gap", type=float, help="safe gap to other cars in seconds")
+    parser.add_argument(
+        "--skip-final-update",
+        action="store_true",
+        help="do not update the contract with the last counterexample, unlike the paper",
+    )
     parser.add_argument("--workers", type=int, default=8)
     parser.add_argument("--output", type=Path, default=Path("outputs/synthesis"))
     args = parser.parse_args()
@@ -42,6 +47,7 @@ def main():
         rules,
         max_iterations=args.max_iterations,
         workers=args.workers,
+        final_update=not args.skip_final_update,
         on_iteration=report,
     )
     path = args.output / f"{args.rules}_{args.driver}.json"
