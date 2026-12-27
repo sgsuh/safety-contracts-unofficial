@@ -1,9 +1,7 @@
-"""Feasibility checks for the libraries that replace SNOPT, CORA and MPT."""
+"""Feasibility check of CasADi and IPOPT as a replacement for Drake and SNOPT."""
 
 import casadi as ca
 import numpy as np
-from scipy.optimize import linprog
-from shapely import Polygon, box
 
 from helpers import HALF_LENGTH, HALF_WIDTH, VEHICLE, footprint
 from safety_contracts.collision import ellipse_overlap_value
@@ -72,45 +70,3 @@ def test_ipopt_finds_dynamically_consistent_collision():
     # Allow for the solver tolerance on the active collision constraint.
     gap = footprint(state[:2], state[2]).distance(footprint(state[4:6], state[6]))
     assert gap < 1e-3
-
-
-def support(center, generators, eq_matrix, eq_rhs, direction):
-    """Support function of {c + G xi : |xi|_inf <= 1, A xi = b}."""
-    result = linprog(-direction @ generators, A_eq=eq_matrix, b_eq=eq_rhs, bounds=(-1, 1))
-    assert result.status == 0
-    return direction @ center - result.fun
-
-
-def intersect_halfspace(center, generators, eq_matrix, eq_rhs, a, b):
-    """Exact intersection with {x : a x <= b}, adding one slack generator."""
-    row = a @ generators
-    lowest = a @ center - np.abs(row).sum()
-    half_range = (b - lowest) / 2
-    return (
-        center,
-        np.hstack([generators, np.zeros((len(center), 1))]),
-        np.vstack([np.hstack([eq_matrix, np.zeros((len(eq_matrix), 1))]), [*row, half_range]]),
-        np.append(eq_rhs, b - a @ center - half_range),
-    )
-
-
-def test_constrained_zonotope_intersection_matches_exact_polygon():
-    a, b = np.array([1.0, 0.5]), 0.7
-    cz = intersect_halfspace(np.zeros(2), np.diag([2.0, 1.0]), np.zeros((0, 2)), np.zeros(0), a, b)
-    cut = Polygon([(-9, 2 * (b + 9)), (9, 2 * (b - 9)), (-9, 2 * (b - 9))])
-    vertices = np.array(box(-2, -1, 2, 1).intersection(cut).exterior.coords)
-    for phi in np.linspace(0, 2 * np.pi, 24, endpoint=False):
-        d = np.array([np.cos(phi), np.sin(phi)])
-        np.testing.assert_allclose(support(*cz, d), (vertices @ d).max(), atol=1e-7)
-
-
-def test_constrained_zonotope_scales_to_full_horizon():
-    """Size expected at the last of 60 steps, with one contract half-space per step."""
-    rng = np.random.default_rng(0)
-    cz = (np.zeros(4), rng.normal(size=(4, 364)), np.zeros((0, 364)), np.zeros(0))
-    d = np.array([1.0, 0, 0, 0])
-    before = support(*cz, d)
-    for _ in range(60):
-        a = rng.normal(size=4)
-        cz = intersect_halfspace(*cz, a, 0.5 * np.abs(a @ cz[1]).sum())
-    assert 0 < support(*cz, d) < before

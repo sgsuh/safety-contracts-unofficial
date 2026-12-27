@@ -130,10 +130,32 @@ F_safe,k = F_k ∩ C_k
 - The last counterexample, which falls below the threshold, still updates the contract
   [paper, repeat-until loop].
 
-Sets are **constrained zonotopes** `{c + G ξ : |ξ|∞ ≤ 1, A ξ = b}` [ours]. The paper uses zonotopes
-(CORA) and polytopes (MPT). Plain zonotopes are not closed under intersection with half-spaces,
-while constrained zonotopes are, exactly. Dynamics are linearized at each step and the remainder is
-over-approximated by a box.
+- Constraints are added only up to the collision step, because the traffic motion after a collision
+  is meaningless [ours].
+
+### Set representation [ours]
+
+Sets are **polytopes** `{x : A x ≤ b}` in the four ego states with a fixed set of 44 face directions
+plus the faces of the state limits and the contract. The paper uses zonotopes (CORA) and polytopes
+(MPT). A fixed set of directions keeps the size constant over the horizon, represents contracts
+exactly at the step where they apply, and gives vertices, hence exact projected areas.
+
+For each direction `d`, `max dᵀx` after one step is bounded from above:
+
+- `v cos θ` lies between `v cos θ_max` and `v` for `v ≥ 0` (a slack covers small negative speeds
+  inside a step).
+- `v sin θ` is bounded by McCormick planes over the speed and heading ranges of the step, and
+  `sin θ` by a line with an explicit error bound.
+- The yaw rate is any value in `±v_max tan δ_max / ℓ`, the acceleration any value within its limits.
+- The state at the start of the step enters through the vertices, the inputs through an integral
+  that is convex in time and therefore bounded by the trapezoidal rule.
+
+State limits are applied at every time step, as in the falsification problem. The result contains
+every trajectory that respects the limits at the time steps. It is an over-approximation, so
+"goal reachable" may be wrong, while "goal not reachable" and "empty" are conclusive, apart from
+sets with an inscribed radius below 1e-7, which are treated as empty.
+
+The sets hold at the time steps, not in between. At 10 m/s the ego moves 0.8 m per step.
 
 ## 7. Rules of the road
 
@@ -207,11 +229,11 @@ the initial to the goal set in 4.8 s.
 
 ## 9. Tools
 
-| Paper | Here | Checked in `tests/test_toolchain.py` |
+| Paper | Here | Check |
 |---|---|---|
-| Drake, SNOPT | CasADi, IPOPT | collision-seeking collocation with 60 steps and two cars, re-simulated |
-| CORA (zonotopes) | own constrained zonotopes, SciPy (HiGHS) | exact intersection; support function at full-horizon size |
-| MPT (polytopes) | Shapely, in the `(p_x, p_y)` plane | used as the exact reference |
+| Drake, SNOPT | CasADi, IPOPT | `tests/test_toolchain.py`, `tests/test_falsification.py` |
+| CORA (zonotopes) | own polytope propagation, SciPy (HiGHS, Qhull) | `tests/test_reachability.py`, against random trajectories |
+| MPT (polytopes) | SciPy, Shapely in the `(p_x, p_y)` plane | `tests/test_reachability.py` |
 
 ## 10. What can be reproduced
 

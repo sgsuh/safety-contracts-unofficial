@@ -5,6 +5,7 @@ between, exactly as in the falsification problem.
 """
 
 from dataclasses import dataclass
+from functools import lru_cache
 
 import casadi as ca
 import numpy as np
@@ -43,6 +44,7 @@ def normalized_log_likelihood(disturbances, scenario: Scenario) -> np.ndarray:
     return -n_values / 2 * np.log(2 * np.pi) - disturbance_cost(disturbances, scenario) / 2
 
 
+@lru_cache(maxsize=16)
 def step_function(scenario: Scenario, substeps: int = 4) -> ca.Function:
     """RK4 integration over one time step with linearly interpolated inputs."""
     f = joint_dynamics(scenario)
@@ -66,6 +68,12 @@ def step_function(scenario: Scenario, substeps: int = 4) -> ca.Function:
     return ca.Function("step", [x0, u0, u1, w0, w1], [x])
 
 
+@lru_cache(maxsize=16)
+def _nominal_controls(scenario: Scenario) -> ca.Function:
+    x = ca.SX.sym("x", NX * (scenario.n_traffic + 1))
+    return ca.Function("nominal", [x], [traffic_controls(x, scenario)])
+
+
 def simulate(
     scenario: Scenario, disturbances, ego_inputs=None, initial_state=None, saturate=True
 ) -> Rollout:
@@ -84,8 +92,7 @@ def simulate(
         raise ValueError(f"ego_inputs must have shape {(n_steps, NU)}, got {u.shape}")
     x0 = scenario.nominal_initial_state if initial_state is None else np.asarray(initial_state)
 
-    x_sym = ca.SX.sym("x", len(x0))
-    nominal = ca.Function("nominal", [x_sym], [traffic_controls(x_sym, scenario)])
+    nominal = _nominal_controls(scenario)
     step = step_function(scenario)
     limit = scenario.traffic_steer_limit
 
