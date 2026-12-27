@@ -102,6 +102,7 @@ class Scenario:
     )
     steps: int = 60
     dt: float = 0.08
+    traffic_steer_limit: float = 0.6
 
     @property
     def n_traffic(self) -> int:

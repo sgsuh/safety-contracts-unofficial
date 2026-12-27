@@ -162,6 +162,17 @@ The printed aggressive `v_ref` of 1.5 m/s is not usable at highway speed: at 10 
 term alone gives about -7900 m/s². Reading it as a typo for 15 or as a factor of 1.5 on the normal
 value both give 15 m/s. It stays configurable.
 
+The disturbance variances are kept as printed, but they are large. In 1000 random rollouts with
+`scripts/demo_simulation.py`, the final lateral standard deviation of a traffic car is about 2.2 m
+for normal and 16 m for aggressive driving, and at least one traffic car leaves the road in 69% and
+100% of the rollouts. Two consequences:
+
+- Random rollouts do not resemble realistic traffic, so only the most likely disturbances found by
+  falsification are meaningful.
+- With the reading of Fig. 4 in section 4, a random rollout has a normalized log-likelihood of
+  -347 ± 11, below the threshold of -305. The threshold compares densities and is not the
+  probability of a collision.
+
 ### Scenario and vehicle
 
 | Parameter | Value | Source |
