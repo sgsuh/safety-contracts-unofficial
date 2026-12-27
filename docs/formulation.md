@@ -81,7 +81,7 @@ subject to  x_{k+1} - x_k = h/6 (f_k + 4 f_mid + f_{k+1})
 The chance constraint is `p(w̄) ≥ α T`, hence `log p(w̄) ≥ log α + log T` [corrected; the paper
 prints a minus sign]. It is checked after the optimization [paper].
 
-The paper does not give `α`. Fig. 4 shows a threshold of about -305 for a log-likelihood
+The paper does not give `α`. Fig. 4 shows a threshold of -305 for a log-likelihood
 "normalized on |Σ|". We read this as dropping the `|Σ|` term [ours]:
 
 ```
@@ -89,8 +89,29 @@ log p_norm = -(T + 1) n_w/2 · log 2π - J/2,   n_w = 4
 ```
 
 With `T = 60` the maximum is -224.2, which matches the first iterations in Fig. 4, and the
-threshold corresponds to `J ≤ 161.5`. This reading is not certain: some curves in Fig. 4 rise above
--224, which it cannot explain.
+threshold corresponds to `J ≤ 161.5`.
+
+Some curves in Fig. 4 rise above -224.2, up to -198, although `J` cannot be negative. The figure is
+embedded as a bitmap of 1634 × 960 pixels, which allows reading it to about ±0.3 and comparing
+explanations:
+
+| Reading | Largest value, normal / aggressive | Fits Fig. 4 |
+|---|---|---|
+| without `log abs(Σ)` | -224.2 / -224.2 | the start of all curves, not the values above |
+| with `log abs(Σ)` | 56.7 / -378.3 | no, all curves start at -224.2 |
+| `log abs(Σ)` counted once | -219.6 / -226.7 | no, same reason |
+| without `log abs(Σ)`, over a varying number of steps `m` | `-3.676 m` | yes |
+
+The last reading is the most likely one [ours]. Each step contributes `-2 log 2π = -3.676`, so fewer
+steps give a larger value. The strongest evidence is the second point of both strict curves: they
+share the value -216.9 although their variances differ by a factor of 25 to 50. This suggests
+`J ≈ 0`, and 59 steps give -216.87. If the sum stops at the first overlap of the vehicles, our own
+counterexamples also exceed -224.2 (`docs/results.md`). It remains a guess: any value fits some
+combination of `m` and `J`, and the paper does not mention it.
+
+We keep the sum over all `T + 1` steps, with zero disturbance after the collision step. Densities
+over different numbers of steps are not comparable: a collision at step 15 would gain 165 over one
+at step 60 without being more likely in any useful sense.
 
 ## 5. Collision condition [corrected]
 
