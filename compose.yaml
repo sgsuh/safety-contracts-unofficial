@@ -1,0 +1,9 @@
+services:
+  dev:
+    build: .
+    image: safety-contracts-dev
+    # Match the host user so that generated files are not owned by root.
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    volumes:
+      - .:/workspace
+    command: bash

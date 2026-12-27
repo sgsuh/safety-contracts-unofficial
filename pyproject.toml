@@ -1,0 +1,24 @@
+[project]
+name = "safety-contracts-unofficial"
+version = "0.0.1"
+description = "Unofficial reimplementation of Counterexample-Guided Safety Contracts for Autonomous Driving"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dependencies = ["casadi", "numpy", "scipy", "shapely", "matplotlib"]
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-p no:cacheprovider"
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+cache-dir = "/tmp/ruff"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
