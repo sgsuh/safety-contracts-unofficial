@@ -18,6 +18,14 @@ class Contract:
     def unrestricted(cls, steps: int) -> "Contract":
         return cls((np.zeros((0, NX)),) * (steps + 1), (np.zeros(0),) * (steps + 1))
 
+    @classmethod
+    def from_dict(cls, data: dict) -> "Contract":
+        """Read the `contract` entry of a stored synthesis result."""
+        return cls(
+            tuple(np.reshape(a, (-1, NX)).astype(float) for a in data["normals"]),
+            tuple(np.asarray(b, dtype=float) for b in data["offsets"]),
+        )
+
     def with_halfspace(self, k: int, normal, offset: float) -> "Contract":
         """Return a copy with one more half-space at step k."""
         normals, offsets = list(self.normals), list(self.offsets)

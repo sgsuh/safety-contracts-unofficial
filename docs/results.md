@@ -90,11 +90,61 @@ driving, that collision has J = 207, against a threshold of 161.5. A search over
 instead of 4 found no more likely one. How acceptable this is depends on the threshold, which is
 itself uncertain.
 
+## Driving with the contracts
+
+This experiment is not in the paper. It checks whether an ego vehicle that obeys a contract really
+collides less (`scripts/evaluate_contracts.py`, normal driving, time gap 0.5 s). The ego plans once,
+ignores the traffic and follows the plan. Safety has to come from the contract alone. The traffic
+reacts to the ego with its driver model plus one of these disturbances:
+
+- white noise with the variances of the paper, or with 0.3 times the standard deviation,
+- smooth disturbances with a fixed cost J, such as steady acceleration or drifting. J = 160 is just
+  below the threshold of 161.5, so the contract claims to cover it.
+
+### Varied plans
+
+60 plans towards random positions on the road, each with the same 500 disturbances. A contract should
+make every plan it allows safe. The table gives the share of drives with a collision.
+
+| Contract | No disturbance | Noise, 0.3 std | Noise, 1 std | Smooth, J = 40 | Smooth, J = 160 |
+|---|---|---|---|---|---|
+| none | 20.0% | 21.4% | 23.3% | 18.3% | 18.8% |
+| relaxed, rules only | 20.0% | 22.0% | 23.7% | 18.9% | 19.3% |
+| relaxed, synthesized | 0 | 0 | 0 | 0.02% | 4.4% |
+| strict, rules only | 31.7% | 31.6% | 28.0% | 25.2% | 25.0% |
+| strict, synthesized | 0 | 0 | 0 | 0 | 5.4% |
+| strict, no final update | 0 | 0 | 0 | 0.09% | 5.0% |
+
+Rates without a synthesized contract have a standard error of 3 to 6 percentage points, because there
+are only 60 plans. They also depend on how the random targets are chosen.
+
+- **The synthesized contracts prevent the collisions; the rules alone do not.** Strict rules even
+  raise the rate here, as they keep the ego in the lane of the traffic. Rules 2 and 3 only act
+  through the updates.
+- **Contracts do not cover traffic outside the assumptions.** With J = 160, 4 to 5% of the drives still
+  collide. In all of them, a traffic car had left the limits that the falsification imposes on it
+  (center within 2.5 m of the centerline, heading within 0.5 rad, speed up to 20 m/s). In a separate
+  sample of 266 such collisions, it was always the front car, spinning off the road and back.
+- **No collision occurred while the traffic kept these limits**: 0 in about 28,000 to 29,000 drives
+  for each synthesized contract, against 20 to 53% without one. This is weaker than it looks, since
+  only 6% (full noise) and 15% (J = 160) of the disturbances stay within the limits, and all plans
+  share the same disturbances.
+- **Collisions between time steps** that are missed at the time steps are rare: at most 0.3% of the
+  drives, and at most 0.13% with a synthesized contract, all of them with traffic outside the limits.
+
+### Plans to the goal
+
+Plans that simply drive to the goal are safe without any contract: they stay between the two cars. The
+rate is 0 for all disturbances except J = 160, where it is 4.2% with and without contracts, again only
+with traffic outside the limits. In this scenario, the contracts matter for an ego vehicle that does
+something else. For the strict contract with the final update, no plan to the goal exists.
+
 ## Limits
 
 - Falsification is a local search over 4 collision times and 6 initial guesses. A missed collision is
   possible, so a finished synthesis is not a proof of safety.
-- Safety holds at the time steps only, for the traffic trajectories of the counterexamples.
+- Safety holds at the time steps only, for the traffic trajectories of the counterexamples, and for
+  traffic that keeps the state limits of the falsification.
 - The likelihood threshold compares densities. It is not a bound on the probability of a collision.
 - Small numerical changes can alter the sequence of counterexamples. An earlier version of the solver
   setup needed 3 instead of 4 for strict rules and aggressive driving.
@@ -108,8 +158,10 @@ docker compose run --rm dev python scripts/run_synthesis.py strict normal
 docker compose run --rm dev python scripts/run_synthesis.py strict aggressive
 docker compose run --rm dev python scripts/run_synthesis.py relaxed aggressive --max-iterations 80
 docker compose run --rm dev python scripts/plot_results.py    # docs/images/
+docker compose run --rm dev python scripts/run_synthesis.py strict normal \
+    --skip-final-update --output outputs/no_final_update
+docker compose run --rm dev python scripts/evaluate_contracts.py    # driving, about 4 minutes
 ```
 
-For the contracts without the final update, add `--skip-final-update --output outputs/no_final_update`.
 For another time gap, add `--time-gap 0.25 --output outputs/gap_0.25`. A run uses 8 worker processes
 with about 1 GB of memory each (`--workers`).

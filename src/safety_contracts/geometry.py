@@ -18,10 +18,16 @@ def footprint_corners(states, vehicle: VehicleParams) -> np.ndarray:
 
 def footprints_overlap(states_a, states_b, vehicle: VehicleParams) -> np.ndarray:
     """Exact rectangle overlap test, broadcast over all leading dimensions."""
-    return shapely.intersects(
-        shapely.polygons(footprint_corners(states_a, vehicle)),
-        shapely.polygons(footprint_corners(states_b, vehicle)),
+    a, b = np.broadcast_arrays(np.asarray(states_a, dtype=float), np.asarray(states_b, dtype=float))
+    # Vehicles further apart than their diagonal cannot overlap, which avoids most exact tests.
+    distance = np.hypot(a[..., 0] - b[..., 0], a[..., 1] - b[..., 1])
+    near = distance <= np.hypot(vehicle.length, vehicle.width) + 1e-6
+    overlap = np.zeros(near.shape, dtype=bool)
+    overlap[near] = shapely.intersects(
+        shapely.polygons(footprint_corners(a[near], vehicle)),
+        shapely.polygons(footprint_corners(b[near], vehicle)),
     )
+    return overlap[()]
 
 
 def halfspaces_to_polygon(normals, offsets, bounds) -> shapely.Polygon:

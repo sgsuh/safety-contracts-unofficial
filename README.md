@@ -13,7 +13,9 @@ This project is not affiliated with or endorsed by the authors, the Toyota Resea
 **Status:** the full method runs for the leading/trailing car scenario of the paper. All four cases
 end as in the paper (normal driving falls below the likelihood threshold, aggressive driving empties
 the contract), but the numbers differ and one contract no longer reaches the goal.
-[docs/results.md](docs/results.md) has the comparison.
+In simulated drives, plans that obey a synthesized contract avoid the collisions that plans without
+one run into, as long as the traffic keeps the limits assumed in the synthesis.
+[docs/results.md](docs/results.md) has the comparison and the experiments.
 
 ![Likelihood of the counterexamples](docs/images/likelihood.png)
 
@@ -48,6 +50,7 @@ docker compose run --rm dev python scripts/demo_reachability.py    # outputs/rea
 docker compose run --rm dev python scripts/demo_rules.py           # outputs/rules.png
 docker compose run --rm dev python scripts/run_synthesis.py relaxed normal   # outputs/synthesis/
 docker compose run --rm dev python scripts/plot_results.py         # docs/images/, after all four cases
+docker compose run --rm dev python scripts/evaluate_contracts.py   # collision rates, see docs/results.md
 docker compose run --rm dev ruff check .
 docker compose run --rm dev ruff format .
 ```
