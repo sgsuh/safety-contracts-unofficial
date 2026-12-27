@@ -28,7 +28,7 @@ MAX_ITERATIONS = "iteration limit"
 @dataclass(frozen=True)
 class Iteration:
     counterexample: Counterexample
-    reach: ReachResult  # after the update with this counterexample
+    reach: ReachResult  # after this iteration, including the update if there was one
     goal_reachable: bool
 
     @property
@@ -105,12 +105,14 @@ def synthesize(
     max_iterations: int = 30,
     collision_steps: Sequence[int] = COLLISION_STEPS,
     workers: int = 8,
+    final_update: bool = True,
     on_iteration: Callable[[int, Iteration], None] | None = None,
 ) -> SynthesisResult:
     """Build a contract that guards against all collisions above the likelihood threshold.
 
     As in the paper, the contract is also updated with the last counterexample, which is already
-    below the threshold.
+    below the threshold. Without `final_update`, this update is skipped: the contract then still
+    allows that unlikely collision, but is less restrictive.
     """
     result = SynthesisResult(update_contract(scenario, initial_contract(scenario, rules)))
     if result.initial.is_empty:
@@ -124,6 +126,16 @@ def synthesize(
             )
             if counterexample is None:
                 result.stop_reason = NONE_FOUND
+                break
+            unlikely = counterexample.log_likelihood < threshold
+            if unlikely and not final_update:
+                last = Iteration(
+                    counterexample, result.reach, result.reach.reaches(scenario.ego_goal)
+                )
+                result.iterations.append(last)
+                if on_iteration is not None:
+                    on_iteration(index, last)
+                result.stop_reason = UNLIKELY
                 break
             k = counterexample.collision_step
             reach = update_contract(
@@ -139,7 +151,7 @@ def synthesize(
             if reach.is_empty:
                 result.stop_reason = EMPTY
                 break
-            if counterexample.log_likelihood < threshold:
+            if unlikely:
                 result.stop_reason = UNLIKELY
                 break
     result.goal_reachable = result.reach.reaches(scenario.ego_goal)

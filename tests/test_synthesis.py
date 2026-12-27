@@ -55,6 +55,32 @@ def test_unlikely_counterexample_still_updates_the_contract(monkeypatch, collisi
     assert result.contract.violation(collision.states[:, 0]) > 0
 
 
+def test_final_update_can_be_skipped(monkeypatch, collision):
+    """Likely counterexamples still update the contract, the unlikely one does not."""
+    unlikely = with_likelihood(collision, -400.0)
+    contracts = scripted(monkeypatch, [collision, unlikely])
+    seen = []
+    result = synthesize(
+        SCENARIO,
+        NO_RULES,
+        workers=1,
+        final_update=False,
+        on_iteration=lambda index, iteration: seen.append(index),
+    )
+    assert result.stop_reason == synthesis.UNLIKELY and result.success
+    assert seen == [0, 1] and len(result.iterations) == 2
+    assert contracts[1].violation(collision.states[:, 0]) > 0
+    assert result.contract is contracts[1]
+    assert result.iterations[1].counterexample is unlikely
+
+
+def test_final_update_can_be_skipped_at_the_first_iteration(monkeypatch, collision):
+    contracts = scripted(monkeypatch, [with_likelihood(collision, -400.0)])
+    result = synthesize(SCENARIO, NO_RULES, workers=1, final_update=False)
+    assert result.stop_reason == synthesis.UNLIKELY
+    assert result.contract is contracts[0]
+
+
 def test_iteration_limit_is_not_a_success(monkeypatch, collision):
     scripted(monkeypatch, [collision])
     result = synthesize(SCENARIO, NO_RULES, max_iterations=1, workers=1)
