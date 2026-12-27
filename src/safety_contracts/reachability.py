@@ -18,6 +18,7 @@ from safety_contracts.contract import Contract
 from safety_contracts.geometry import footprint_corners
 from safety_contracts.models import NX
 from safety_contracts.parameters import Box, Scenario, VehicleParams
+from safety_contracts.rules import NO_RULES, RuleSet
 
 # Sets with a smaller inscribed ball are treated as empty.
 MIN_RADIUS = 1e-7
@@ -165,10 +166,13 @@ def propagate(current: Polytope, scenario: Scenario) -> Polytope:
     return Polytope(d, offsets).intersect(limits.normals, limits.offsets)
 
 
-def obstacle(traffic_state, heading_range, vehicle: VehicleParams, samples=5) -> shapely.Polygon:
+def obstacle(
+    traffic_state, heading_range, vehicle: VehicleParams, extensions=(0.0, 0.0), samples=5
+) -> shapely.Polygon:
     """Convex region of ego centers that contains every collision with one traffic vehicle.
 
-    The ego may have any heading in `heading_range`.
+    The ego may have any heading in `heading_range`. `extensions` lengthens the traffic vehicle
+    along the road, towards its rear and its front.
     """
     headings = np.linspace(*heading_range, samples)
     # Between two samples a corner moves on an arc; a larger radius keeps it inside the hull.
@@ -177,6 +181,8 @@ def obstacle(traffic_state, heading_range, vehicle: VehicleParams, samples=5) ->
     ego[:, 2] = headings
     ego_corners = footprint_corners(ego, vehicle).reshape(-1, 2) * inflation
     corners = footprint_corners(np.asarray(traffic_state), vehicle)
+    rear, front = extensions
+    corners = np.vstack([corners - [rear, 0], corners + [front, 0]])
     return shapely.MultiPoint((corners[:, None] - ego_corners).reshape(-1, 2)).convex_hull
 
 
@@ -225,11 +231,14 @@ class ReachResult:
         return not self.safe_sets[-1].intersect(box.normals, box.offsets).is_empty
 
 
-def update_contract(scenario: Scenario, contract: Contract, traffic_states=None) -> ReachResult:
+def update_contract(
+    scenario: Scenario, contract: Contract, traffic_states=None, rules: RuleSet = NO_RULES
+) -> ReachResult:
     """Propagate the ego under a contract and extend it to avoid the given traffic states.
 
     `traffic_states` has shape (K + 1, N, 4) with K <= T. Later steps, and all steps if it is
-    None, are propagated without new constraints.
+    None, are propagated without new constraints. `rules` adds the required gaps to the traffic; the
+    rules on the ego alone belong to the initial contract.
     """
     traffic_states = np.zeros((0, 0, NX)) if traffic_states is None else traffic_states
     safe_sets: list[Polytope] = []
@@ -240,7 +249,9 @@ def update_contract(scenario: Scenario, contract: Contract, traffic_states=None)
             if safe.is_empty:
                 break
             lower, upper = safe.bounds()
-            blocked = obstacle(state, (lower[2], upper[2]), scenario.vehicle)
+            blocked = obstacle(
+                state, (lower[2], upper[2]), scenario.vehicle, rules.extensions(upper[3])
+            )
             region = safe.footprint()
             if region.intersection(blocked).area <= 0:
                 continue

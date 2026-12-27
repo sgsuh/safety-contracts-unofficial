@@ -9,8 +9,8 @@ An **unofficial** reimplementation of
 This project is not affiliated with or endorsed by the authors, the Toyota Research Institute or MIT.
 
 **Status:** early development. The models, simulation and falsification (finding the most likely
-collision under a given contract) and reachability (updating the contract from a collision) work; the
-rules of the road and the synthesis loop are not implemented yet.
+collision under a given contract), reachability (updating the contract from a collision) and the
+rules of the road work; the synthesis loop is not implemented yet.
 
 [docs/formulation.md](docs/formulation.md) lists the equations, the corrections made to the paper,
 and every parameter that the paper does not specify.
@@ -25,6 +25,7 @@ docker compose run --rm dev pytest
 docker compose run --rm dev python scripts/demo_simulation.py      # outputs/simulation.png
 docker compose run --rm dev python scripts/demo_falsification.py   # outputs/falsification.png
 docker compose run --rm dev python scripts/demo_reachability.py    # outputs/reachability.png
+docker compose run --rm dev python scripts/demo_rules.py           # outputs/rules.png
 docker compose run --rm dev ruff check .
 docker compose run --rm dev ruff format .
 ```

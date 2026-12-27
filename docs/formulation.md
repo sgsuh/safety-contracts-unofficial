@@ -159,21 +159,28 @@ The sets hold at the time steps, not in between. At 10 m/s the ego moves 0.8 m p
 
 ## 7. Rules of the road
 
-| # | Rule | Use |
+| # | Rule | Implementation |
 |---|---|---|
-| 1 | Keep right: `0 ≤ p_x ≤ L_w`, `-W ≤ p_y ≤ 0` | initial contract, strict only |
-| 2 | Gap to the car ahead `≥ ε_x^safe v⁰` | extends the obstacle backwards |
-| 3 | Gap to the car behind `≥ ε_x^safe v⁰` | extends the obstacle forwards, strict only |
-| 4 | Stay in the right lane along solid lines | initial contract; no solid lines in the scenario |
-| 5 | Overtake left only when safe | not planned for the first version |
-| 6 | When overtaken: keep right, `a ≤ 0` | not planned for the first version |
-| 7 | Lateral gap to oncoming traffic | inactive, no oncoming traffic in the scenario |
+| 1 | Keep right | initial contract, strict only: `p_y ≤ -(width/2 + margin)` |
+| 2 | Gap to the car ahead `≥ ε_x^safe v⁰` | extends every traffic car to its rear |
+| 3 | Gap to the car behind `≥ ε_x^safe v⁰` | extends every traffic car to its front, strict only |
+| 4 | Do not cross solid lines | no effect, no solid lines in the scenario |
+| 5 | Overtake left only when safe | not implemented |
+| 6 | When overtaken: keep right, `a ≤ 0` | not implemented |
+| 7 | Lateral gap to oncoming traffic | no effect, no oncoming traffic in the scenario |
 | 8 | `abs(v⁰ - v̄) ≤ ε_v`, `v⁰ ≤ ε_v^legal` | initial contract, with constant `v̄` [ours] |
 
-"Relaxed" disables rules 1 and 3 [paper]. Rules 2 and 3 depend on the ego speed; the upper bound of
-`v⁰` over `F_k` is used so that the obstacle does not depend on the state [ours]. Rules 5 and 6 are
-conditional, non-convex and, for rule 6, constrain inputs; the paper does not explain how they become
-an inflated footprint.
+"Relaxed" disables rules 1 and 3 [paper].
+
+- Rule 1 [figure]: Table 1 only asks for the vehicle center to be right of the centerline, but the
+  strict contracts in Fig. 3 end 1 m before it. The whole vehicle is therefore kept in the lane. The
+  bound `p_x ≤ L_w` of Table 1 is dropped, since it would act as an artificial wall [ours].
+- Rules 2 and 3 [ours]: the paper only says that they modify the footprint `B'`. The footprint is
+  extended along the road, so gaps are measured between bumpers and apply to cars that overlap
+  laterally. Table 1 measures between centers and applies within one lane width.
+- The gaps depend on the ego speed. The largest speed in `F_k` is used, which is conservative.
+- Rules 5 and 6 are conditional and non-convex, and rule 6 constrains inputs. The paper does not
+  explain how they become an extended footprint.
 
 ## 8. Parameters
 
