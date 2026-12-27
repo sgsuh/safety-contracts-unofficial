@@ -8,7 +8,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 from shapely import Polygon
 
-from safety_contracts.parameters import Scenario
+from safety_contracts.parameters import AGGRESSIVE, NORMAL, Scenario
+from safety_contracts.simulation import first_collision, normalized_log_likelihood
 from safety_contracts.synthesis import LOG_LIKELIHOOD_THRESHOLD
 from safety_contracts.visualization import (
     EGO_COLOR,
@@ -24,17 +25,33 @@ CASES = {
     ("strict", "aggressive"): ("black", "--"),
     ("relaxed", "aggressive"): ("#b030b0", "--"),
 }
-# Approximate values read off Fig. 4 of the paper.
+# Read off the pixels of Fig. 4 of the paper, accurate to about 0.3.
 PAPER = {
-    ("strict", "normal"): [-224, -217, -228, -254, -292, -326],
+    ("strict", "normal"): [-224.2, -216.9, -228.8, -254.0, -291.5, -325.2],
     ("relaxed", "normal"): [
-        *(-224, -224, -224, -229, -241, -234, -252, -259, -260, -266, -278, -283, -294, -278, -311),
+        *(-224.2, -224.2, -224.2, -228.8, -241.3, -233.8, -251.6, -259.2),
+        *(-260.4, -266.3, -278.0, -282.6, -293.8, -277.7, -310.7),
     ],
-    ("strict", "aggressive"): [-224, -217, -217, -214, -219],
+    ("strict", "aggressive"): [-224.2, -216.9, -217.1, -214.3, -219.1],
     ("relaxed", "aggressive"): [
-        *(-224, -224, -224, -222, -211, -211, -204, -204, -224, -211, -211, -212, -207, -205, -198),
+        *(-224.2, -224.2, -224.3, -221.7, -210.7, -210.7, -203.7, -204.3),
+        *(-224.5, -210.7, -211.4, -212.0, -207.1, -205.1, -198.1),
     ],
 }
+
+
+def likelihood_until_collision(iteration, scenario):
+    """Normalized log-likelihood of the disturbances up to the first overlap of the vehicles.
+
+    Our guess of what Fig. 4 shows, see docs/formulation.md, section 4.
+    """
+    hits = first_collision(np.array(iteration["states"])[None], scenario)[0]
+    w = np.array(iteration["disturbances"])
+    # The ellipses used in the optimization can touch without an overlap by a tiny margin.
+    last = min((k for k in hits if k >= 0), default=iteration["collision_step"])
+    w[last + 1 :] = 0
+    unused = (len(w) - last - 1) * w.shape[1] / 2 * np.log(2 * np.pi)
+    return float(normalized_log_likelihood(w, scenario) + unused)
 
 
 def draw_iteration(ax, scenario, iteration, trajectories):
@@ -81,12 +98,18 @@ def plot_cases(results, output, index=4):
 
 def plot_likelihoods(results, output):
     """Counterpart of Fig. 4."""
-    fig, axes = plt.subplots(1, 2, figsize=(11, 4), sharey=True, layout="constrained")
+    fig, axes = plt.subplots(1, 3, figsize=(14, 4), sharey=True, layout="constrained")
     ours = {c: [i["log_likelihood"] for i in r["iterations"]] for c, r in results.items()}
+    drivers = {"normal": NORMAL, "aggressive": AGGRESSIVE}
+    truncated = {
+        c: [likelihood_until_collision(i, Scenario(driver=drivers[c[1]])) for i in r["iterations"]]
+        for c, r in results.items()
+    }
     empty = {c for c, r in results.items() if r["stop_reason"] == "empty contract"}
     panels = (
-        ("this implementation", ours, empty),
-        ("paper (read off Fig. 4)", PAPER, {c for c in PAPER if c[1] == "aggressive"}),
+        ("this implementation, all time steps", ours, empty),
+        ("this implementation, until the first overlap", truncated, empty),
+        ("paper, Fig. 4", PAPER, {c for c in PAPER if c[1] == "aggressive"}),
     )
     for ax, (title, curves, ends_empty) in zip(axes, panels, strict=True):
         for case, (color, style) in CASES.items():
@@ -102,6 +125,8 @@ def plot_likelihoods(results, output):
         *axes[0].get_legend_handles_labels(), ncols=4, fontsize=9, loc="outside lower center"
     )
     fig.savefig(output / "likelihood.png", dpi=110)
+    for case, values in truncated.items():
+        print(*case, "until the first overlap:", np.round(values, 1).tolist())
 
 
 def plot_areas(results, output):

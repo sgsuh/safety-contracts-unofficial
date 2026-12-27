@@ -28,8 +28,8 @@ and every parameter that the paper does not specify.
   of Lemma 1, the collocation midpoint and the sign in the chance constraint.
 - **Chosen values**: vehicle size, input limits, initial speeds, the safe time gap and others are not
   in the paper. The printed reference speed for aggressive driving (1.5 m/s) is replaced by 15 m/s.
-- **Likelihood threshold**: read off Fig. 4, with an assumed normalization that does not explain all
-  curves of the paper.
+- **Likelihood**: summed over all time steps, with the threshold read off Fig. 4. The paper probably
+  sums over fewer steps when a collision happens earlier, but does not say so.
 - **Rules of the road**: the overtaking rules 5 and 6 are not implemented. Rules 4 and 7 have no
   effect in this scenario.
 

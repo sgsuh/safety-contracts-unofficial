@@ -34,9 +34,15 @@ The red crosses mark empty contracts, the dotted line is the threshold.
   updates the contract with it, and this last update removes the goal
   ([see below](#skipping-the-final-update)).
 - **The likelihood falls for aggressive driving as well**, to -270 (relaxed) and -276 (strict), while
-  it stays near or above -224 in the paper. With the normalization used here, -224.2 is the largest
-  possible value, so the paper must normalize differently, at least for aggressive driving. The
-  comparison of absolute values, including the threshold of -305, is therefore uncertain.
+  it stays between -225 and -198 in the paper. Part of this seems to be a matter of definition. The
+  largest possible value over all 61 time steps is -224.2, so the paper probably sums over fewer
+  steps ([formulation.md](formulation.md), section 4). Summed until the first overlap (middle panel),
+  our curves also exceed -224.2, are no longer monotone, and stay near -220 for the first 20
+  iterations with relaxed rules and aggressive driving. The guess does not explain everything: our
+  curve has spikes from early collisions, up to -134, and still falls towards the end.
+- **The threshold** of -305 is applied to the sum over all time steps. Summed until the first overlap,
+  the last value for relaxed rules and normal driving would be -303.7, so at least one more
+  counterexample would have been needed. The other outcomes would not change.
 - **Counterexample counts** differ, most of all for relaxed rules and aggressive driving. There, 36 of
   the 38 counterexamples involve the rear car and push the contract forward in small steps, until a
   braking front car blocks what is left.
