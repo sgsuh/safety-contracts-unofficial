@@ -64,10 +64,57 @@ number of counterexamples and the outcome.
 | relaxed, normal | 17, goal reachable | 17, goal reachable | 17, goal not reachable |
 | strict, normal | 4, goal reachable | 2, goal not reachable | 1, empty |
 | strict, aggressive | 8, empty | 4, empty | 1, empty |
+| relaxed, aggressive | 48, empty | 38, empty | 44, empty |
 
 The strict cases depend strongly on this value. With 0.25 s, strict rules and normal driving succeed
 after 4 counterexamples, close to the 5 of the paper. This is not evidence that the authors used
-0.25 s. Relaxed rules with aggressive driving were not run for other gaps.
+0.25 s.
+
+## Sensitivity to other parameters
+
+The values below are also our choice. Each run changes one of them (`scripts/run_sensitivity.py`,
+normal driving, time gap 0.5 s). The cells show the number of counterexamples, the area of the safe
+set at the last time step and whether the goal is reachable, then area and goal without the
+[final update](#skipping-the-final-update).
+
+| Change | Relaxed | Strict |
+|---|---|---|
+| none | 17, 81.5 m², goal / 82.2 m², goal | 2, 6.6 m², no goal / 18.3 m², goal |
+| ego speed 8-10 m/s (9-11) | 13, 80.3 m², goal / 82.5 m², goal | 2, 6.6 m², no goal / 18.3 m², goal |
+| ego speed 10-12 m/s | 16, 81.9 m², goal / 82.8 m², goal | 2, 6.6 m², no goal / 18.3 m², goal |
+| traffic speed 9 m/s (10) | 17, 80.7 m², goal / 81.5 m², goal | 2, 6.4 m², no goal / 18.3 m², goal |
+| traffic speed 11 m/s | 12, 81.3 m², goal / 83.1 m², goal | 2, 6.7 m², **goal** / 18.3 m², goal |
+| ego steering 0.10 rad (0.15) | 15, 81.9 m², goal / 82.9 m², goal | 2, 6.6 m², no goal / 18.3 m², goal |
+| ego steering 0.20 rad | 12, **51.4 m²**, goal / 84.1 m², goal | 2, 6.6 m², no goal / 18.3 m², goal |
+| ego acceleration -4..2 m/s² (-6..3) | 15, 82.2 m², goal / 83.9 m², goal | 2, 6.6 m², no goal / 18.3 m², goal |
+| ego acceleration -8..4 m/s² | 16, 81.0 m², goal / 82.4 m², goal | 2, 6.6 m², no goal / 18.3 m², goal |
+| collision step 60 only (4 steps) | 17, 81.5 m², goal / 82.2 m², goal | 2, 6.6 m², no goal / 18.3 m², goal |
+| 5 collision steps | 17, 81.5 m², goal / 82.2 m², goal | 2, 6.6 m², no goal / 18.3 m², goal |
+
+| Threshold | Relaxed | Strict |
+|---|---|---|
+| -265 | 12, 86.2 m², goal / 87.8 m², goal | 2, 6.6 m², no goal / 18.3 m², goal |
+| -285 | 15, 83.5 m², goal / 84.1 m², goal | 2, 6.6 m², no goal / 18.3 m², goal |
+| -305 | 17, 81.5 m², goal / 82.2 m², goal | 2, 6.6 m², no goal / 18.3 m², goal |
+| -325 | 19, 79.3 m², goal / 80.1 m², goal | 2, 6.6 m², no goal / 18.3 m², goal |
+| -345 | 22, 42.6 m², goal / 43.3 m², goal | 3, **empty** / 6.6 m², **no goal** |
+
+- **Relaxed rules are robust in outcome, not in count.** All runs reach the goal, with 12 to 17
+  counterexamples at the threshold of -305. The 14 of the paper lie within this range, so neither
+  agreement nor disagreement in the count means much.
+- **The strict result does not depend on the ego vehicle.** After the first update, the safe set is
+  the 36.5 m between the two cars minus vehicle lengths and safe gaps, which leaves 12.2 m. Only the
+  time gap and the position of the traffic matter. With the final update, the goal is missed by only
+  1.3 m, and faster traffic (11 m/s) shifts the set enough to reach it.
+- **A counterexample with the front car makes the area drop** at once, as for ego steering 0.20 rad
+  and for the threshold of -345 with relaxed rules. Whether one comes before the end changes the
+  final area by about 40%.
+- **Times before step 60 do not matter here.** With normal driving, the most likely collisions are at
+  the end of the horizon, where disturbances have had the longest time to act.
+- **Aggressive driving with relaxed rules ends empty for all time gaps**, after 38 to 48
+  counterexamples.
+
+Parameters were not changed together, and vehicle size and the horizon of 4.8 s were not varied.
 
 ## Skipping the final update
 
@@ -148,7 +195,7 @@ something else. For the strict contract with the final update, no plan to the go
 - The likelihood threshold compares densities. It is not a bound on the probability of a collision.
 - Small numerical changes can alter the sequence of counterexamples. An earlier version of the solver
   setup needed 3 instead of 4 for strict rules and aggressive driving.
-- Each case was run with one scenario and one set of parameters, apart from the time gap.
+- Apart from the time gap, parameters were only varied for normal driving and one at a time.
 
 ## Reproducing
 
@@ -161,6 +208,7 @@ docker compose run --rm dev python scripts/plot_results.py    # docs/images/
 docker compose run --rm dev python scripts/run_synthesis.py strict normal \
     --skip-final-update --output outputs/no_final_update
 docker compose run --rm dev python scripts/evaluate_contracts.py    # driving, about 4 minutes
+docker compose run --rm dev python scripts/run_sensitivity.py       # about 25 minutes, 18 GB
 ```
 
 For another time gap, add `--time-gap 0.25 --output outputs/gap_0.25`. A run uses 8 worker processes
