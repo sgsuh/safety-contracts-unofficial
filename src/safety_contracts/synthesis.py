@@ -29,6 +29,7 @@ MAX_ITERATIONS = "iteration limit"
 class Iteration:
     counterexample: Counterexample
     reach: ReachResult  # after the update with this counterexample
+    goal_reachable: bool
 
     @property
     def final_area(self) -> float:
@@ -70,6 +71,7 @@ class SynthesisResult:
                     "cost": it.counterexample.cost,
                     "log_likelihood": it.counterexample.log_likelihood,
                     "final_area": it.final_area,
+                    "goal_reachable": it.goal_reachable,
                     "states": it.counterexample.states.tolist(),
                     "ego_inputs": it.counterexample.ego_inputs.tolist(),
                     "disturbances": it.counterexample.disturbances.tolist(),
@@ -102,7 +104,7 @@ def synthesize(
     threshold: float = LOG_LIKELIHOOD_THRESHOLD,
     max_iterations: int = 30,
     collision_steps: Sequence[int] = COLLISION_STEPS,
-    workers: int = 16,
+    workers: int = 8,
     on_iteration: Callable[[int, Iteration], None] | None = None,
 ) -> SynthesisResult:
     """Build a contract that guards against all collisions above the likelihood threshold.
@@ -129,7 +131,9 @@ def synthesize(
             )
             if not reach.is_empty and reach.contract.violation(counterexample.states[:, 0]) <= 0:
                 raise RuntimeError("The updated contract still allows the counterexample")
-            result.iterations.append(Iteration(counterexample, reach))
+            result.iterations.append(
+                Iteration(counterexample, reach, reach.reaches(scenario.ego_goal))
+            )
             if on_iteration is not None:
                 on_iteration(index, result.iterations[-1])
             if reach.is_empty:

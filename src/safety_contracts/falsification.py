@@ -142,7 +142,9 @@ class _Problem:
     offsets: list[ca.MX]
 
 
-@lru_cache(maxsize=32)
+# One entry per vehicle and default collision step. Each takes on the order of 100 MB, so outdated
+# row counts must not be kept.
+@lru_cache(maxsize=8)
 def _build_problem(scenario: Scenario, vehicle: int, n: int, rows: int, max_iter: int) -> _Problem:
     """Set up the program for a collision at step n with up to `rows` half-spaces per step.
 
@@ -258,8 +260,11 @@ def solve_collision(
     return Attempt(vehicle, n, guess, status, result)
 
 
-def make_pool(workers: int = 16) -> ProcessPoolExecutor:
-    """Worker processes for `find_counterexample`; forking a threaded process could deadlock."""
+def make_pool(workers: int = 8) -> ProcessPoolExecutor:
+    """Worker processes for `find_counterexample`, which take about 1 GB of memory each.
+
+    Forking a threaded process could deadlock, hence the forkserver.
+    """
     return ProcessPoolExecutor(workers, mp_context=get_context("forkserver"))
 
 

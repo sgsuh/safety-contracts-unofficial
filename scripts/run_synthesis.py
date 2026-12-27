@@ -2,6 +2,7 @@
 
 import argparse
 import time
+from dataclasses import replace
 from pathlib import Path
 
 from safety_contracts.parameters import AGGRESSIVE, NORMAL, Scenario
@@ -17,9 +18,13 @@ def main():
     parser.add_argument("rules", choices=RULES)
     parser.add_argument("driver", choices=DRIVERS)
     parser.add_argument("--max-iterations", type=int, default=30)
-    parser.add_argument("--workers", type=int, default=16)
+    parser.add_argument("--time-gap", type=float, help="safe gap to other cars in seconds")
+    parser.add_argument("--workers", type=int, default=8)
     parser.add_argument("--output", type=Path, default=Path("outputs/synthesis"))
     args = parser.parse_args()
+    rules = RULES[args.rules]
+    if args.time_gap is not None:
+        rules = replace(rules, safe_time_gap=args.time_gap)
 
     start = time.perf_counter()
 
@@ -34,7 +39,7 @@ def main():
 
     result = synthesize(
         Scenario(driver=DRIVERS[args.driver]),
-        RULES[args.rules],
+        rules,
         max_iterations=args.max_iterations,
         workers=args.workers,
         on_iteration=report,
