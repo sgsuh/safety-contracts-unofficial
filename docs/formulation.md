@@ -34,12 +34,15 @@ The values `σ` are variances. `w` is one sample per time step, interpolated lin
 **IDM** (standard form; the paper only cites it), with bumper gap `s` and closing speed `Δv`:
 
 ```
-a_idm = a [1 - (v/v_ref)^4 - (s*/s)²],   s* = s0 + v t_h + v Δv / (2 sqrt(a b))
+a_idm = a [1 - (v/v_ref)^4 - (s*/s)²],   s* = s0 + max(0, v t_h + v Δv / (2 sqrt(a b)))
 ```
 
-- `s` reaches zero in a collision, so `s` is replaced by a smooth lower bound [ours].
-- A leader counts only within the perception range and when it overlaps laterally. This switch is
-  smoothed to keep the model C¹ [ours].
+- `s` reaches zero in a collision, so it is bounded below by 0.5 m [ours].
+- A vehicle counts as a leader only if it is ahead, within the perception range and laterally
+  overlapping. The interaction terms of all leaders are summed; the closest one dominates [ours].
+- Braking is limited to 9 m/s², roughly the friction limit [ours]. The plain IDM is unbounded.
+- All switches and maxima are smoothed, which keeps the model C¹ as the paper requires [ours].
+- The model does not prevent negative speeds; the state limits in section 8 do.
 
 **Pure pursuit** [ours, variant]: `δ_pp = atan(2 ℓ sin η / s_look)` with
 `η = atan2(y_target - p_y, s_look) - θ`, which stays smooth for any lateral offset.

@@ -3,8 +3,11 @@
 import numpy as np
 from shapely import Polygon
 
-HALF_LENGTH = 2.25
-HALF_WIDTH = 0.9
+from safety_contracts.parameters import VehicleParams
+
+VEHICLE = VehicleParams()
+HALF_LENGTH = VEHICLE.length / 2
+HALF_WIDTH = VEHICLE.width / 2
 
 
 def rotation(theta):

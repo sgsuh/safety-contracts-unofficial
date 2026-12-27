@@ -8,8 +8,8 @@ An **unofficial** reimplementation of
 
 This project is not affiliated with or endorsed by the authors, the Toyota Research Institute or MIT.
 
-**Status:** early development. The formulation and the development environment are in place; the
-models, falsification, reachability and synthesis loop are not implemented yet.
+**Status:** early development. The vehicle and traffic models are in place; falsification, reachability
+and the synthesis loop are not implemented yet.
 
 [docs/formulation.md](docs/formulation.md) lists the equations, the corrections made to the paper,
 and every parameter that the paper does not specify.

@@ -5,16 +5,9 @@ import numpy as np
 from scipy.optimize import linprog
 from shapely import Polygon, box
 
-from helpers import HALF_LENGTH, HALF_WIDTH, footprint
+from helpers import HALF_LENGTH, HALF_WIDTH, VEHICLE, footprint
 from safety_contracts.collision import ellipse_overlap_value
-
-WHEELBASE = 2.7
-
-
-def bicycle(x, u):
-    return ca.vertcat(
-        x[3] * ca.cos(x[2]), x[3] * ca.sin(x[2]), x[3] / WHEELBASE * ca.tan(u[0]), u[1]
-    )
+from safety_contracts.models import bicycle
 
 
 def test_ipopt_finds_dynamically_consistent_collision():
@@ -25,7 +18,11 @@ def test_ipopt_finds_dynamically_consistent_collision():
     f = ca.Function(
         "f",
         [x_sym, v_sym],
-        [ca.vertcat(bicycle(x_sym[:4], v_sym[:2]), bicycle(x_sym[4:], v_sym[2:]))],
+        [
+            ca.vertcat(
+                bicycle(x_sym[:4], v_sym[:2], VEHICLE), bicycle(x_sym[4:], v_sym[2:], VEHICLE)
+            )
+        ],
     )
 
     opti = ca.Opti()
