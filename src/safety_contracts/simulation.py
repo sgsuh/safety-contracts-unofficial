@@ -66,12 +66,15 @@ def step_function(scenario: Scenario, substeps: int = 4) -> ca.Function:
     return ca.Function("step", [x0, u0, u1, w0, w1], [x])
 
 
-def simulate(scenario: Scenario, disturbances, ego_inputs=None, initial_state=None) -> Rollout:
+def simulate(
+    scenario: Scenario, disturbances, ego_inputs=None, initial_state=None, saturate=True
+) -> Rollout:
     """Simulate the ego with open-loop inputs and the traffic with its reactive driver models.
 
     `disturbances` has shape (T + 1, 2 N) or (samples, T + 1, 2 N) and `ego_inputs` has shape
     (T + 1, 2). Steering disturbances are reduced so that the total traffic steering stays within
     about `scenario.traffic_steer_limit`, and speeds are clipped at zero.
+    With `saturate=False` the disturbances are applied exactly as given.
     """
     n_steps = scenario.steps + 1
     w = np.array(disturbances, dtype=float)
@@ -86,18 +89,20 @@ def simulate(scenario: Scenario, disturbances, ego_inputs=None, initial_state=No
     step = step_function(scenario)
     limit = scenario.traffic_steer_limit
 
-    def saturate(x, w_k):
+    def limit_steering(x, w_k):
+        if not saturate:
+            return
         steer = np.asarray(nominal(x.T)).T[:, ::NU]
         w_k[:, ::NU] = np.clip(steer + w_k[:, ::NU], -limit, limit) - steer
 
     states = np.empty((len(w), n_steps, len(x0)))
     states[:, 0] = x0
-    saturate(states[:, 0], w[:, 0])
+    limit_steering(states[:, 0], w[:, 0])
     for k in range(scenario.steps):
         x = states[:, k]
         # Saturate the next disturbance with the current driver steering, which changes slowly.
         w_next = w[:, k + 1].copy()
-        saturate(x, w_next)
+        limit_steering(x, w_next)
         inputs = (np.tile(u[j][:, None], len(w)) for j in (k, k + 1))
         x_next = np.asarray(step(x.T, *inputs, w[:, k].T, w_next.T)).T
         x_next[:, NX - 1 :: NX] = np.maximum(x_next[:, NX - 1 :: NX], 0)

@@ -67,6 +67,14 @@ subject to  x_{k+1} - x_k = h/6 (f_k + 4 f_mid + f_{k+1})
 - Because `h` is fixed, the collision step `kc` is taken from a coarse grid and the most likely
   solution is kept [ours]. The paper constrains only the final step.
 - One problem is solved per traffic vehicle [paper: pairwise collisions, solved sequentially].
+- The problem has poor local optima: the driver model brakes for an ego vehicle in its lane, so a
+  rear collision looks very unlikely unless the ego leaves the lane and returns. Each problem is
+  therefore solved from six initial guesses (keep lane, swerve, change lane; two speeds) [ours].
+- The collision value is bounded by 0.98 instead of 1 to absorb solver tolerances, and a term
+  `1e-4 |u|²` makes the ego inputs unique [ours]. `J` is reported without that term.
+- All vehicle centers stay at least half a width plus the edge margin inside the road [ours].
+- Every solution is simulated again and must overlap with the exact rectangles, otherwise it is
+  rejected [ours].
 
 ## 4. Likelihood threshold
 

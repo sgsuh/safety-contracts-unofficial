@@ -103,10 +103,20 @@ class Scenario:
     steps: int = 60
     dt: float = 0.08
     traffic_steer_limit: float = 0.6
+    ego_input_lower: tuple[float, float] = (-0.15, -6.0)
+    ego_input_upper: tuple[float, float] = (0.15, 3.0)
+    heading_limit: float = 0.5
+    speed_limit: float = 20.0
+    road_edge_margin: float = 0.1
 
     @property
     def n_traffic(self) -> int:
         return len(self.traffic_initial)
+
+    @property
+    def max_lateral_position(self) -> float:
+        """Largest |y| of a vehicle center that keeps an aligned vehicle on the road."""
+        return self.road.lane_width - self.vehicle.width / 2 - self.road_edge_margin
 
     @property
     def nominal_initial_state(self) -> np.ndarray:
